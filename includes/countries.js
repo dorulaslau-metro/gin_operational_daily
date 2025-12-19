@@ -1,6 +1,6 @@
 module.exports.countries = [
         { iso2: "BG", internal: "BUL"}, 
-        // { iso2: "CZ", internal: "CZE"}, 
+        { iso2: "CZ", internal: "CZE"}, 
         { iso2: "DE", internal: "GER"},
         { iso2: "ES", internal: "ESP"}, 
         { iso2: "FR", internal: "FRA"}, 
@@ -13,7 +13,7 @@ module.exports.countries = [
         { iso2: "PK", internal: "PAK"}, 
         { iso2: "PL", internal: "POL"},
         { iso2: "PT", internal: "POR"}, 
-        // { iso2: "RO", internal: "ROM"}, 
+        { iso2: "RO", internal: "ROM"}, 
         { iso2: "RS", internal: "SRB"}, 
         { iso2: "SK", internal: "SVK"}, 
         { iso2: "TR", internal: "TUR"}, 

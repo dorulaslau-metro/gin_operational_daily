@@ -1,4 +1,4 @@
-// const date_filter_var = `DATE_SUB(CURRENT_DATE('Europe/Bucharest'),INTERVAL 12 MONTH)`;
+const date_filter_var = `DATE_SUB(CURRENT_DATE('Europe/Bucharest'),INTERVAL 12 MONTH)`;
 
 const gin_operational_XX = (c) => `
 
@@ -15,7 +15,7 @@ d.is_platform,d.supplier_name, d.eng_supplier_name_without_special_characters,
         WHEN a.Date > m.MS_integration_date THEN 'GR types available in MStore'
         ELSE 'GR types available only in MMS'
     END) AS GR_types_Integration,
-xx.tunit_no,xx.tunits_pallet,xx.date_from, xx.date_to
+xx.tunit_no,xx.tunits_pallet,xx.date_from, xx.date_to, yy.tunit_qty
 from
 
 (SELECT 
@@ -66,12 +66,13 @@ FROM
 (WITH ranked_mms AS (
 SELECT pkc.*, RANK() OVER (PARTITION BY pkc.gr_no||pkc.store_no||pkc.article_no ORDER BY dana_ingestion_timestamp DESC) AS rank
     FROM metro-bi-dl-${c.internal.toLowerCase()}-prod.ingest_mmsstore_stgr.mw_kpi_goods_receiving pkc
+    WHERE DATE(PARTITIONTIME) >= ${date_filter_var}
        )
 SELECT
 DISTINCT
 *
 FROM ranked_mms
-WHERE rank = 1) where cast(SUBSTR(gr_creation_date, 1, 10) As DATE FORMAT 'yyyy-mm-dd')>= date("2023-10-22") 
+WHERE rank = 1) where cast(SUBSTR(gr_creation_date, 1, 10) As DATE FORMAT 'yyyy-mm-dd')>= ${date_filter_var} 
  ) a 
 left join
 (WITH LatestDates AS (
@@ -124,6 +125,30 @@ SELECT
          date_from, date_to
 FROM pallets
 WHERE rankx = 1) xx on a.article_no=xx.art_no and a.bundle_no=xx.tunit_no
+LEFT JOIN
+  (
+    WITH
+      bundles AS (
+        SELECT
+          art_no,
+          tunit_no,
+          tunit_qty,
+          enter_date,
+          ROW_NUMBER()
+            OVER (
+              PARTITION BY art_no, tunit_no
+              ORDER BY enter_date DESC
+            ) AS ranky
+        FROM metro-bi-dl-${c.internal.toLowerCase()}-prod.cc_dwh.dw_art_tunit
+      )
+    SELECT
+      art_no,
+      tunit_no,
+      tunit_qty
+    FROM bundles
+    WHERE ranky = 1
+  ) yy
+  ON a.article_no = yy.art_no AND a.bundle_no = yy.tunit_no
 left join
 (select g.*, h.MS_penetration_date from
 (SELECT distinct countrycode,store_no, store_desc FROM metro-bi-wb-inventory-s00.customization.labels1  ) g 
@@ -133,6 +158,7 @@ FROM
 (SELECT Date,Store_no,Country,SUM(GR_count) AS ss
 FROM metro-bi-wb-inventory-s00.Country_dashboards.gin_usage
 where tool='MStore'
+AND DATE(Date) >= ${date_filter_var}
 GROUP BY Date, Store_no, Country) 
 WHERE  ss > 1
 GROUP BY  Country, Store_no) h
@@ -141,13 +167,14 @@ left join
 (select * from metro-bi-wb-inventory-s00.customization.Supplier_type) d   on a.Country=d.country_code and a.Supplier_no=d.supplier_number
 left join 
 (select e.*, f.MS_integration_date from
-(SELECT distinct Country,GR_Type_no,GR_Type_name FROM metro-bi-wb-inventory-s00.Country_dashboards.gin_usage ) e 
+(SELECT distinct Country,GR_Type_no,GR_Type_name FROM metro-bi-wb-inventory-s00.Country_dashboards.gin_usage where DATE(Date) >= ${date_filter_var}) e 
 left join
 (SELECT Country,GR_Type_no, MIN(Date) AS MS_integration_date 
 FROM
 (SELECT Date,GR_Type_no,Country,SUM(GR_count) AS ss
 FROM metro-bi-wb-inventory-s00.Country_dashboards.gin_usage
 where tool='MStore'
+and DATE(Date) >= ${date_filter_var}
 GROUP BY Date, GR_Type_no, Country) 
 WHERE  ss > 1
 GROUP BY  Country, GR_Type_no) f
